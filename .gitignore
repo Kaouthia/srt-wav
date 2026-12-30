@@ -1,0 +1,23 @@
+# Local runtime data (includes personal voice presets)
+/cache/
+/output/
+__pycache__/
+*.py[cod]
+.venv/
+.env
+.env.*
+!.env.example
+
+# Source media and exported results
+*.wav
+*.m4a
+*.mp4
+*.zip
+*.srt
+!examples/*.srt
+
+# Editor and operating system files
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store

@@ -1,0 +1,427 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SRT to WAV / M4A</title>
+<link rel="stylesheet" href="/assets/audio-ui.css">
+<script src="/assets/audio-ui.js"></script>
+<style>
+:root{color-scheme:dark;font-family:system-ui,sans-serif;background:#11151a;color:#e6eaf0}
+*{box-sizing:border-box} body{margin:0;padding:34px 20px} main{max-width:1240px;margin:auto}
+h1{font-size:28px;margin:0 0 24px} h2{font-size:20px;margin:0 0 22px} h3{font-size:15px;margin:0 0 12px}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;align-items:start}
+.panel{background:#1b222b;border:1px solid #343e4b;border-radius:12px;padding:24px;min-width:0}
+label{display:block;font-weight:600;font-size:14px;margin:0 0 8px} input,select,textarea{width:100%;display:block;padding:11px;background:#10161d;border:1px solid #485565;border-radius:7px;color:inherit;font:inherit;min-width:0}
+input[type=file]{padding:9px} textarea{resize:vertical;min-height:115px;line-height:1.5}
+.field{margin-bottom:20px} .mix{display:grid;grid-template-columns:minmax(100px,1fr) minmax(76px,.8fr) minmax(100px,1fr);gap:10px;align-items:start}
+.mix select{padding:10px 6px;font-size:14px} .mix-center{text-align:center} input[type=range]{padding:0;accent-color:#b8d4f0;margin:12px 0 6px;background:transparent;border:none;cursor:pointer}
+input:disabled,select:disabled{opacity:.48} .ratio{font-size:12px;color:#c2ccd6;white-space:nowrap;font-variant-numeric:tabular-nums}
+.speed{display:grid;grid-template-columns:1fr 80px;align-items:center;gap:12px}.speed input[type=number]{padding:8px}
+button,a.button{background:#b8d4f0;color:#101b27;border:0;border-radius:7px;font:600 14px system-ui;padding:11px 15px;cursor:pointer;text-decoration:none;display:inline-block;text-align:center}
+button.secondary,a.secondary{background:#333f4d;color:#fff} button:disabled{opacity:.42;cursor:not-allowed}
+.row{display:flex;align-items:center;gap:9px;flex-wrap:wrap} .row .grow{flex:1}
+progress{height:17px;width:100%;accent-color:#b8d4f0;margin:14px 0 6px}
+small,.muted{color:#b5c0cc;font-size:13px;line-height:1.5} .status{margin-top:18px;min-height:24px;overflow-wrap:anywhere}
+.result{margin-top:16px} audio{width:100%;margin-bottom:10px}
+hr{border:0;border-top:1px solid #343e4b;margin:24px 0}
+:focus-visible{outline:2px solid #92c4fb;outline-offset:2px}
+[hidden]{display:none!important}
+@media(max-width:900px){.layout{grid-template-columns:1fr} main{max-width:650px}}
+@media(max-width:450px){body{padding:20px 10px}.panel{padding:16px}.mix{grid-template-columns:1fr 1fr}.mix-center{grid-column:1/-1;grid-row:2}}
+
+.header{margin:0 0 24px}.header h1{margin:0}
+.drop-zone{width:100%;min-height:166px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;background:#111923;border:1px dashed #65778b;border-radius:9px;padding:22px 16px;text-align:center;color:#e6eaf0;cursor:pointer;transition:background .15s,border-color .15s,box-shadow .15s}
+.drop-zone>*{pointer-events:none}
+.drop-zone:hover:not(:disabled),.drop-zone:focus-visible,.drop-zone.dragging{border-color:#a8c9ed;background:#192b3d;box-shadow:inset 0 0 0 1px #a8c9ed35}
+.drop-zone:disabled{cursor:not-allowed}
+.upload-icon{display:block;width:44px;height:44px;border-radius:12px;background:#253749;position:relative;color:#b8d4f0;margin-bottom:4px}
+.upload-icon:before{content:"";position:absolute;left:21px;top:10px;width:2px;height:18px;background:currentColor;border-radius:2px}
+.upload-icon:after{content:"";position:absolute;left:17px;top:11px;width:10px;height:10px;border-left:2px solid currentColor;border-top:2px solid currentColor;transform:rotate(45deg)}
+.upload-tray{position:absolute;width:23px;height:10px;left:11px;bottom:9px;border:2px solid currentColor;border-top:none;border-radius:0 0 4px 4px}
+.drop-title{font-size:16px;font-weight:600}
+.drop-hint{font-weight:400;color:#b5c0cc;font-size:13px}
+.drop-browse{color:#b8d4f0;text-decoration:underline;text-underline-offset:3px}
+
+ .file-count{margin:14px 0 8px}.file-count button{padding:7px 10px;font-size:12px}
+.file-list{max-height:245px;overflow-y:auto;scrollbar-gutter:stable;padding:0 5px 0 0;background:#121921;border:1px solid #343e4b;border-radius:8px}
+.file-list:empty{display:none}
+.queue-row{position:relative;display:grid;grid-template-columns:minmax(0,1fr) 108px 29px;gap:9px;align-items:center;padding:7px 10px 8px;border-bottom:1px solid #293541;min-height:43px}
+.queue-row:last-child{border-bottom:0}
+.queue-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
+.queue-state{font-size:11px;color:#aebdce;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.queue-state[data-status=running],.queue-state[data-status=encoding]{color:#b8d4f0}.queue-state[data-status=done]{color:#c0e8d8}.queue-state[data-status=error]{color:#ffb7b7}
+.queue-remove{display:grid;place-items:center;padding:5px!important;width:28px;height:28px;color:#c5d0db!important;background:#263340!important}
+.queue-remove .ui-icon{width:14px;height:14px}
+.queue-meter{position:absolute;left:10px;bottom:2px;height:3px;margin:0;width:calc(100% - 57px);accent-color:#a8c9ed}
+.result-item{padding:13px 0;border-top:1px solid #343e4b}
+.result-name{font-size:14px;overflow-wrap:anywhere;display:block}
+.result-item .muted{font-size:12px;margin:3px 0 9px}.status-error{color:#ffb7b7}
+#batch-downloads{gap:7px;margin-bottom:14px}
+#batch-downloads a{font-size:12px;padding:9px 10px}
+.progress-panel{display:grid;gap:16px;margin:14px 0 18px}
+.progress-block{display:grid;gap:6px}.progress-heading{display:flex;align-items:center;gap:10px;justify-content:space-between;font-size:13px;font-weight:600}
+.progress-heading span:first-child{overflow-wrap:anywhere}
+.progress-pct{color:#b8d4f0;font-size:12px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.progress-block progress{height:9px;margin:0;appearance:none;border:0;border-radius:6px;background:#10161d;overflow:hidden}
+.progress-block progress::-webkit-progress-bar{background:#10161d;border-radius:6px}
+.progress-block progress::-webkit-progress-value{background:#a8c9ed;border-radius:6px;transition:width .15s}
+.progress-block progress::-moz-progress-bar{background:#a8c9ed;border-radius:6px}
+@media(max-width:450px){.queue-row{grid-template-columns:minmax(0,1fr) 88px 27px;gap:5px;padding:8px 7px}.queue-state{font-size:10px}}
+</style>
+</head>
+<body><main>
+<div class="row header"><h1 class="grow">SRT to WAV / M4A <span class="version">{{ version }}</span></h1><a class="button secondary" href="/files">Output files</a></div>
+<div class="layout">
+<section class="panel">
+<h2>Generate narration</h2>
+<form id="form">
+<div class="field"><label for="drop-zone">Subtitle files</label>
+<input id="srt" type="file" accept=".srt" multiple hidden>
+<button id="drop-zone" class="drop-zone" type="button" disabled>
+<span class="upload-icon" aria-hidden="true"><span class="upload-tray"></span></span>
+<span class="drop-title">Drag &amp; drop SRT files here</span>
+<span class="drop-hint">or <span class="drop-browse">browse files</span></span>
+<span class="drop-hint">Multiple files supported · .srt</span>
+</button>
+<div class="row file-count"><span id="selection-count" class="muted grow">No files selected</span><button type="button" class="secondary" id="clear-files" disabled>Clear all</button></div>
+<div id="selection" class="file-list"></div></div>
+<div id="main-settings"></div>
+<div class="row"><button id="generate" disabled>Generate audio</button><button type="button" class="secondary" id="cancel" disabled>Cancel</button></div>
+</form>
+<div id="status" class="status" role="status">Ready</div>
+<div class="progress-panel">
+<div class="progress-block"><div class="progress-heading"><span id="current-name">Current file</span><span id="current-percent" class="progress-pct">0%</span></div><progress id="current-progress" max="1" value="0" aria-label="Current file progress"></progress><div id="current-detail" class="muted">Waiting to start</div></div>
+<div class="progress-block"><div class="progress-heading"><span id="batch-name">Overall batch</span><span id="batch-percent" class="progress-pct">0%</span></div><progress id="progress" max="1" value="0" aria-label="Overall batch progress"></progress><div id="detail" class="muted">CUDA · WAV + M4A</div></div>
+</div>
+<div id="result" class="result" hidden><div id="batch-downloads" class="row"></div><div id="result-list"></div></div>
+</section>
+<section class="panel">
+<h2>Voice playground</h2>
+<form id="preview-form">
+<div id="play-settings"></div>
+<div class="field"><label for="sample">Preview text</label><textarea id="sample" maxlength="1500" required>Hello, and welcome. Today we're going to take a look at something new, see how it works, and explore a few useful features along the way. Let's get started.</textarea></div>
+<div class="row"><button id="listen" disabled>Generate &amp; listen</button><button type="button" class="secondary" id="preview-cancel" disabled>Cancel</button><button type="button" class="secondary" id="use-main" disabled>Use in narration</button></div>
+</form>
+<div id="preview-status" class="status" role="status">Ready</div>
+<div id="preview-result" class="result" hidden></div>
+<hr>
+<h3>Voice presets</h3>
+<div class="field"><label for="preset-name">Preset name</label><input id="preset-name" maxlength="80" placeholder="e.g. Tutorial narrator"></div>
+<div class="row"><button id="save" disabled>Save new</button><button id="update" class="secondary" disabled>Update selected</button><button id="delete" class="secondary" disabled>Delete selected</button></div>
+<hr>
+<div class="row"><a id="export" class="button secondary" href="/presets/export">Export presets (.zip)</a><button id="import" class="secondary" disabled>Import ZIP / JSON</button><input id="import-file" type="file" accept=".zip,.json" multiple hidden></div>
+<p id="preset-status" class="muted" role="status"></p>
+</section>
+</div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let presets=[], running=null, ready=false, voices=[], selectedFiles=[], queueRows=[], queueState=[];
+const sections=['main','play'];
+const defaultVoiceSettings={voice:'bf_emma',voice2:'bf_isabella',blend:0,speed:1};
+function setup(prefix){
+ $(prefix+'-settings').innerHTML=`
+ <div class="field"><label for="${prefix}-preset">Preset</label><select id="${prefix}-preset"><option value="">Custom</option></select></div>
+ <div class="field mix">
+   <div><label for="${prefix}-voice">Voice 1</label><select id="${prefix}-voice"></select></div>
+   <div class="mix-center"><label for="${prefix}-blend">Blend</label><input id="${prefix}-blend" type="range" min="0" max="100" step="1" value="0"><div id="${prefix}-ratio" class="ratio">100% / 0%</div></div>
+   <div><label for="${prefix}-voice2">Voice 2</label><select id="${prefix}-voice2" disabled></select></div>
+ </div>
+ <div class="field"><label for="${prefix}-speed">Speaking speed</label><div class="speed"><input id="${prefix}-speed" type="range" min="0.5" max="1.5" step="0.01" value="1"><input aria-label="Speaking speed multiplier" id="${prefix}-speed-number" type="number" min="0.5" max="1.5" step="0.01" value="1.00"></div></div>`;
+ for(const key of ['voice','voice2','blend']){
+   $(prefix+'-'+key).addEventListener('input',()=>{custom(prefix);sync(prefix)});
+ }
+ $(prefix+'-speed').addEventListener('input',()=>{$(prefix+'-speed-number').value=Number($(prefix+'-speed').value).toFixed(2);custom(prefix)});
+ $(prefix+'-speed-number').addEventListener('change',()=>{const n=Number($(prefix+'-speed-number').value);const v=Number.isFinite(n)&&$(prefix+'-speed-number').value!==''?Math.max(.5,Math.min(1.5,n)):1;$(prefix+'-speed').value=v;$(prefix+'-speed-number').value=v.toFixed(2);custom(prefix)});
+ $(prefix+'-preset').addEventListener('change',()=>{
+   const p=presets.find(p=>p.id===$(prefix+'-preset').value);
+   if(p){apply(prefix,p);if(prefix==='play')$('preset-name').value=p.name}
+   buttons();
+ });
+}
+function sync(p){
+ const b=Number($(p+'-blend').value);
+ $(p+'-ratio').textContent=(100-b)+'% / '+b+'%';
+ $(p+'-voice2').disabled=!!running||b===0;
+ $(p+'-voice').disabled=!!running||b===100;
+}
+function custom(p){
+ // Retain the selected preset in the playground so edited settings can update it.
+ if(p==='main')$(p+'-preset').value='';
+ buttons();
+}
+function get(p){return {voice:$(p+'-voice').value,voice2:$(p+'-voice2').value,blend:Number($(p+'-blend').value),speed:Number($(p+'-speed').value)}}
+function apply(p,v){
+ for(const k of ['voice','voice2','blend','speed'])$(p+'-'+k).value=v[k];
+ $(p+'-speed-number').value=Number(v.speed).toFixed(2);
+ sync(p);
+}
+function restoreNarrationVoice(){
+ let saved;
+ try{saved=JSON.parse(localStorage.getItem('srt-last-voice'))}catch{}
+ const preset=presets.find(p=>p.id===saved?.preset);
+ const valid=saved&&voices.includes(saved.voice)&&voices.includes(saved.voice2)
+   &&Number.isFinite(saved.blend)&&saved.blend>=0&&saved.blend<=100
+   &&Number.isFinite(saved.speed)&&saved.speed>=.5&&saved.speed<=1.5;
+ $('main-preset').value=preset?.id||'';
+ apply('main',preset||(valid?saved:defaultVoiceSettings));
+}
+function fillVoices(p){
+ for(const k of ['voice','voice2']){
+   const el=$(p+'-'+k);el.replaceChildren();
+   for(const [lang,label] of [['b','British English'],['a','American English']]){
+     const group=document.createElement('optgroup');group.label=label;
+     for(const id of voices.filter(v=>v[0]===lang)){
+       const name=id.slice(3);const opt=new Option(name[0].toUpperCase()+name.slice(1)+' ('+(id[1]==='f'?'female':'male')+')',id);
+       group.append(opt);
+     }
+     el.append(group);
+   }
+ }
+ apply(p,defaultVoiceSettings);
+}
+function buttons(){
+ const disabled=!ready||!!running;
+ for(const id of ['listen','use-main','save','import'])$(id).disabled=disabled;
+ $('drop-zone').disabled=disabled;
+ $('generate').disabled=disabled||!selectedFiles.length;
+ $('clear-files').disabled=disabled||(!selectedFiles.length&&!queueRows.length&&$('result').hidden);
+ for(const [i,r] of queueRows.entries())r.remove.disabled=disabled||!selectedFiles[i];
+ const selected=!!$('play-preset').value;
+ $('update').disabled=disabled||!selected;$('delete').disabled=disabled||!selected;
+}
+function busy(kind){
+ running=kind;
+ $('cancel').disabled=kind!=='main';$('preview-cancel').disabled=kind!=='play';
+ $('srt').disabled=!!kind;$('sample').disabled=!!kind;
+ for(const p of sections){
+   for(const k of ['preset','blend','speed','speed-number'])$(p+'-'+k).disabled=!!kind;
+   sync(p);
+ }
+ buttons();
+}
+async function api(url,options){
+ const r=await fetch(url,options);const j=await r.json().catch(()=>({}));
+ if(!r.ok){const e=Error(j.error||(r.status===413?'Upload exceeds the 32 MB limit.':'Request failed ('+r.status+')'));e.status=r.status;throw e}return j;
+}
+function jsonOptions(method,data){return {method,headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}}
+async function refreshPresets(selectId){
+ presets=await api('/presets');
+ for(const p of sections){
+   const el=$(p+'-preset'),old=p==='play'&&selectId!==undefined?selectId:el.value;
+   el.replaceChildren(new Option('Custom',''));
+   for(const item of presets)el.append(new Option(item.name,item.id));
+   const selected=presets.find(x=>x.id===old);
+   el.value=selected?.id||'';
+   if(p==='main'&&selected)apply(p,selected);
+ }
+ buttons();
+}
+function duration(s){if(s==null)return '—';s=Math.max(0,Math.round(s));return Math.floor(s/60)+'m '+s%60+'s'}
+let job=null;
+function statusId(kind){return kind==='main'?'status':'preview-status'}
+function resetBatch(detail){
+ $('result').hidden=true;
+ AudioUI.dispose($('result-list'));
+ $('result-list').replaceChildren();
+ $('batch-downloads').replaceChildren();
+ $('progress').value=0;$('current-progress').value=0;
+ $('current-percent').textContent='0%';$('batch-percent').textContent='0%';
+ $('current-name').textContent='Current file';$('current-detail').textContent='Waiting to start';
+ $('batch-name').textContent='Overall batch';$('detail').textContent=detail;
+ queueState=[];renderSelection();
+}
+async function start(kind,url,options){
+ if(running)return;
+ busy(kind);job=null;
+ $(statusId(kind)).textContent='Submitting…';
+ if(kind==='main')resetBatch('Submitting…');
+ else{AudioUI.dispose($('preview-result'));$('preview-result').replaceChildren();$('preview-result').hidden=true}
+ try{
+   const j=await api(url,options);job=j.id;
+   if(kind==='main'){
+     const settings={preset:$('main-preset').value,...get('main')};
+     try{localStorage.setItem('srt-last-voice',JSON.stringify(settings))}catch{}
+     sessionStorage.setItem('srt-last-batch',j.id);
+   }
+   poll(kind,j.id);
+ }
+ catch(e){$(statusId(kind)).textContent=e.message;busy(null)}
+}
+async function poll(kind,id){
+ try{
+   const s=await api('/jobs/'+id);
+   $(statusId(kind)).textContent=s.message;
+   if(kind==='main'){
+     const remaining=s.files.filter(f=>!f.deleted);
+     if(remaining.length!==s.files.length){
+       if(!remaining.length){busy(null);job=null;clearBatch();return}
+       const removed=s.files.length-remaining.length;
+       $('status').textContent=s.message+' '+removed+' output'+(removed===1?'':'s')+' removed.';
+       s.files=remaining;
+       s.current=remaining.findLastIndex(f=>f.total>0);
+       if(s.current<0)s.current=null;
+     }
+     updateProgress(s);
+     syncQueue(s.files);
+   }
+   if(['done','partial','error','cancelled'].includes(s.status)){
+     busy(null);job=null;
+     if(kind==='main')showResults(id,s.files);
+     else if(s.status==='done'){
+       $('preview-result').hidden=false;$('preview-result').replaceChildren(AudioUI.player({src:'/jobs/'+id+'/wav',data:s.waveform,label:'Voice preview',autoPlay:true}));
+     }
+     return;
+   }
+   setTimeout(()=>poll(kind,id),500);
+ }catch(e){if(e.status===404){if(kind==='main')sessionStorage.removeItem('srt-last-batch');$(statusId(kind)).textContent='Job no longer available. Check Output files for completed audio.';busy(null);job=null;return}
+ $(statusId(kind)).textContent='Connection lost; retrying…';setTimeout(()=>poll(kind,id),2000)}
+}
+function fileUrl(id,name){return '/api/files/'+encodeURIComponent(id)+'/'+encodeURIComponent(name)}
+function link(label,url,description){return AudioUI.download(label,url,description)}
+function showResults(id,files){
+ const list=$('result-list'),downloads=$('batch-downloads');AudioUI.dispose(list);list.replaceChildren();downloads.replaceChildren();
+ const wav=files.filter(f=>f.wav).length,m4a=files.filter(f=>f.m4a).length;
+ if(files.length>1){
+   if(wav)downloads.append(link('All WAVs (.zip)','/jobs/'+id+'/zip/wav'));
+   if(m4a)downloads.append(link('All M4As (.zip)','/jobs/'+id+'/zip/m4a'));
+   if(wav&&m4a)downloads.append(link('Both formats (.zip)','/jobs/'+id+'/zip/both'));
+ }
+ for(const f of files){
+   const item=document.createElement('div');item.className='result-item';
+   const name=document.createElement('strong');name.className='result-name';name.textContent=f.name;item.append(name);
+   const detail=document.createElement('div');detail.className='muted';detail.textContent=f.status==='done'?f.sped+(f.sped===1?' cue':' cues')+' sped up; maximum '+Number(f.max_rate).toFixed(2)+'x.':f.status+(f.error?' · '+f.error:'');item.append(detail);
+   if(f.wav||f.m4a){
+     const chosen=f.wav||f.m4a, row=document.createElement('div');row.className='track-line';
+     row.append(AudioUI.player({src:fileUrl(id,chosen),waveUrl:'/api/waveform/'+encodeURIComponent(id)+'/'+encodeURIComponent(chosen),label:f.name}));
+     const actions=document.createElement('div');actions.className='track-actions';
+     if(f.wav)actions.append(link('.wav',fileUrl(id,f.wav)+'?download=1','Download '+f.wav));
+     if(f.m4a)actions.append(link('.m4a',fileUrl(id,f.m4a)+'?download=1','Download '+f.m4a));row.append(actions);item.append(row);
+   }
+   list.append(item);
+ }
+ $('result').hidden=!files.length;
+}
+function renderSelection(){
+ const list=$('selection'),scroll=list.scrollTop;list.replaceChildren();queueRows=[];
+ const names=selectedFiles.length?selectedFiles.map(f=>f.name):queueState.map(f=>f.name);
+ for(const [i,name] of names.entries()){
+   const row=document.createElement('div');row.className='queue-row';
+   const title=document.createElement('span');title.className='queue-name';title.textContent=name;title.title=name;
+   const state=document.createElement('span');state.className='queue-state';
+   const remove=document.createElement('button');remove.type='button';remove.className='secondary queue-remove';remove.title='Remove '+name;remove.setAttribute('aria-label',remove.title);remove.append(AudioUI.icon('close'));
+   remove.onclick=()=>{selectedFiles.splice(i,1);queueState=[];renderSelection()};
+   const meter=document.createElement('progress');meter.className='queue-meter';meter.max=1;meter.value=0;meter.style.visibility='hidden';meter.setAttribute('aria-label',name+' progress');
+   row.append(title,state,remove,meter);list.append(row);queueRows.push({name,state,remove,meter});
+ }
+ list.scrollTop=scroll;
+ paintQueue();buttons();
+}
+function paintQueue(){
+ for(const [i,r] of queueRows.entries()){
+   const f=queueState[i],status=f?.status||'queued',pct=f?.total?Math.round(100*f.done/f.total):0;
+   r.state.dataset.status=status;
+   const labels={queued:'Queued',running:'Generating '+pct+'%',encoding:'Encoding M4A',done:'✓ Completed',error:'Failed',cancelled:'Cancelled'};
+   r.state.textContent=labels[status]||status;r.state.title=f?.error||'';
+   r.meter.style.visibility=(status==='running'||status==='encoding')?'visible':'hidden';r.meter.value=f?.total?f.done/f.total:0;
+ }
+ const count=queueRows.length,complete=queueState.filter(f=>f.status==='done').length,failed=queueState.filter(f=>f.status==='error').length;
+ $('selection-count').textContent=count?count+' SRT file'+(count===1?'':'s')+(queueState.length?' · '+complete+' completed'+(failed?' · '+failed+' failed':''):' selected'):'No files selected';
+}
+function syncQueue(files){
+ queueState=files;
+ if(queueRows.length!==files.length||queueRows.some((r,i)=>r.name!==files[i].name))renderSelection();
+ else paintQueue();
+}
+function updateProgress(s){
+ const total=s.total||0,done=s.done||0,pct=total?Math.round(100*done/total):0;
+ $('progress').value=total?done/total:0;$('batch-percent').textContent=pct+'%';
+ $('batch-name').textContent='Overall batch'+(s.current!=null?' · File '+(s.current+1)+' of '+s.files.length:'');
+ $('detail').textContent=done+'/'+total+' cues · Elapsed '+duration(s.elapsed)+' · ETA '+duration(s.eta);
+ const f=s.current!=null?s.files[s.current]:null;
+ const fp=f?.total?Math.round(100*f.done/f.total):0;
+ $('current-name').textContent=f?'Current file · '+f.name:'Current file';
+ $('current-percent').textContent=fp+'%';$('current-progress').value=f?.total?f.done/f.total:0;
+ $('current-detail').textContent=f?(f.done+'/'+f.total+' cues · '+({running:'Generating',encoding:'Encoding M4A',done:'Completed',error:'Failed',cancelled:'Cancelled'}[f.status]||f.status)):'Waiting to start';
+}
+function addFiles(files){
+ if(running)return;
+ queueState=[];
+ const valid=Array.from(files).filter(f=>/\.srt$/i.test(f.name));
+ const seen=new Set(selectedFiles.map(f=>[f.name,f.size,f.lastModified].join('|')));
+ for(const f of valid){const k=[f.name,f.size,f.lastModified].join('|');if(!seen.has(k)){selectedFiles.push(f);seen.add(k)}}
+ if(valid.length!==files.length)$('status').textContent='Only SRT files were added.';
+ renderSelection();
+}
+$('srt').onchange=e=>{addFiles(e.target.files);e.target.value=''};
+function clearBatch(){
+ sessionStorage.removeItem('srt-last-batch');
+ selectedFiles=[];$('srt').value='';
+ restoreNarrationVoice();
+ $('status').textContent='Ready';
+ resetBatch('CUDA · WAV + M4A');
+}
+$('clear-files').onclick=clearBatch;
+window.addEventListener('pageshow',e=>{
+ if(e.persisted&&!running&&sessionStorage.getItem('srt-last-batch'))location.reload();
+});
+const drop=$('drop-zone');
+drop.onclick=()=>{if(!running&&ready)$('srt').click()};
+for(const type of ['dragenter','dragover'])drop.addEventListener(type,e=>{e.preventDefault();if(!running)drop.classList.add('dragging')});
+for(const type of ['dragleave','drop'])drop.addEventListener(type,e=>{e.preventDefault();drop.classList.remove('dragging')});
+drop.addEventListener('drop',e=>addFiles(e.dataTransfer.files));
+window.addEventListener('dragover',e=>e.preventDefault());window.addEventListener('drop',e=>e.preventDefault());
+async function cancel(){
+ if(!job)return;
+ const kind=running;$(kind==='main'?'cancel':'preview-cancel').disabled=true;
+ try{await api('/jobs/'+job+'/cancel',{method:'POST'});$(statusId(kind)).textContent='Cancelling after current inference chunk…'}
+ catch(e){$(statusId(kind)).textContent=e.message}
+}
+for(const p of sections)setup(p);
+AudioUI.addDownloadIcon($('export'));
+$('form').onsubmit=e=>{
+ e.preventDefault();if(!selectedFiles.length)return;
+ if(selectedFiles.length>200||selectedFiles.reduce((n,f)=>n+f.size,0)>31*1024*1024){$('status').textContent='Maximum 200 files and 31 MB of SRT data per batch.';return}
+ const data=new FormData();for(const f of selectedFiles)data.append('srt',f);
+ for(const [k,v] of Object.entries(get('main')))data.set(k,v);
+ start('main','/jobs',{method:'POST',body:data});
+};
+$('preview-form').onsubmit=e=>{e.preventDefault();start('play','/preview',jsonOptions('POST',{...get('play'),text:$('sample').value}))};
+$('cancel').onclick=cancel;$('preview-cancel').onclick=cancel;
+$('use-main').onclick=()=>{
+ const settings=get('play'),preset=presets.find(p=>p.id===$('play-preset').value);
+ apply('main',settings);
+ $('main-preset').value=preset&&Object.keys(settings).every(k=>settings[k]===preset[k])?preset.id:'';
+ $('preview-status').textContent='Voice settings copied to narration.';
+};
+function presetMessage(text){$('preset-status').textContent=text}
+async function save(update){
+ try{
+   const id=$('play-preset').value;
+   const p=await api('/presets'+(update?'/'+id:''),jsonOptions(update?'PUT':'POST',{name:$('preset-name').value,...get('play')}));
+   await refreshPresets(p.id);presetMessage('Saved '+p.name+'.');
+ }catch(e){presetMessage(e.message)}
+}
+$('save').onclick=()=>save(false);$('update').onclick=()=>save(true);
+$('delete').onclick=async()=>{
+ const p=presets.find(i=>i.id===$('play-preset').value);
+ if(!p||!confirm('Delete preset "'+p.name+'"?'))return;
+ try{await api('/presets/'+p.id,{method:'DELETE'});await refreshPresets('');$('preset-name').value='';presetMessage('Preset deleted.')}
+ catch(e){presetMessage(e.message)}
+};
+$('import').onclick=()=>$('import-file').click();
+$('import-file').onchange=async()=>{
+ const files=$('import-file').files;if(!files.length)return;
+ const data=new FormData();for(const f of files)data.append('presets',f);
+ try{const r=await api('/presets/import',{method:'POST',body:data});await refreshPresets();presetMessage('Imported '+r.imported+' preset(s); skipped '+r.skipped+' duplicate name(s).')}
+ catch(e){presetMessage(e.message)}
+ finally{$('import-file').value=''}
+};
+(async()=>{try{
+ voices=await api('/voices');for(const p of sections)fillVoices(p);
+ await refreshPresets();restoreNarrationVoice();ready=true;busy(null);
+ const last=sessionStorage.getItem('srt-last-batch');if(last){job=last;busy('main');poll('main',last)}
+}
+catch(e){$('status').textContent=e.message;$('preview-status').textContent=e.message}})();
+</script>
+</body></html>

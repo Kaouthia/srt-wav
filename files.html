@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Output files</title>
+<link rel="stylesheet" href="/assets/audio-ui.css">
+<script src="/assets/audio-ui.js"></script>
+<style>
+:root{color-scheme:dark;font-family:system-ui,sans-serif;background:#11151a;color:#e6eaf0}
+*{box-sizing:border-box}body{margin:0;padding:34px 20px}main{max-width:1240px;margin:auto}
+h1{font-size:28px;margin:0}h2{font-size:18px;margin:0 0 12px}
+.panel{background:#1b222b;border:1px solid #343e4b;border-radius:12px;padding:24px;margin:24px 0}
+.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.grow{flex:1;min-width:0}
+button,a.button{background:#b8d4f0;color:#101b27;border:0;border-radius:7px;font:600 14px system-ui;padding:10px 14px;cursor:pointer;text-decoration:none;display:inline-block}
+button.secondary,a.secondary{background:#333f4d;color:#fff}button.danger{background:#6a383c;color:#fff}
+button:disabled{opacity:.45;cursor:not-allowed}input[type=search],select{background:#10161d;border:1px solid #485565;color:inherit;font:inherit;padding:10px;border-radius:7px;min-width:0}
+input[type=checkbox]{width:17px;height:17px;accent-color:#b8d4f0;margin:0}
+.muted{color:#b5c0cc;font-size:13px}#status{min-height:20px;margin-top:12px}
+.library-head{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid #343e4b;border-bottom:1px solid #343e4b;margin-top:12px}
+.library-row{display:grid;grid-template-columns:20px minmax(150px,1fr) minmax(260px,1.65fr) auto;align-items:center;gap:14px;padding:13px 0;border-bottom:1px solid #343e4b}
+.library-name{font-weight:600;font-size:14px;overflow-wrap:anywhere}
+.library-meta{font-size:11px;color:#b5c0cc;line-height:1.6;margin-top:3px}
+.library-row .track-actions button{padding:8px 9px;font-size:12px}
+.library-row .track-player{min-width:0}
+.empty{padding:24px 0;color:#b5c0cc}
+:focus-visible{outline:2px solid #92c4fb;outline-offset:2px}
+[hidden]{display:none!important}
+@media(max-width:850px){.library-row{grid-template-columns:20px minmax(0,1fr) auto;gap:10px}.library-row>.track-player{grid-column:2/4;grid-row:2}.library-row>.track-actions{grid-column:3;grid-row:1}}
+@media(max-width:520px){body{padding:20px 10px}.panel{padding:14px}.library-row{grid-template-columns:20px minmax(0,1fr)}.library-row>.track-player{grid-column:2;grid-row:2}.library-row>.track-actions{grid-column:2;grid-row:3}}
+</style>
+</head>
+<body><main>
+<div class="row"><h1 class="grow">Output files <span class="version">{{ version }}</span></h1><a class="button secondary" href="/">Back to narration</a></div>
+<section class="panel">
+<div class="row"><input class="grow" type="search" id="search" placeholder="Search filenames" aria-label="Search filenames"><select id="format" aria-label="Filter format"><option value="">All formats</option><option value="wav">WAV</option><option value="m4a">M4A</option></select><button class="secondary" id="refresh">Refresh</button></div>
+<div class="library-head"><input id="select-all" type="checkbox" aria-label="Select all visible files"><label for="select-all" class="muted">Select all</label><span class="muted grow" id="count">Loading…</span><button id="delete-selected" class="danger" disabled>Delete selected</button></div>
+<div id="rows"></div>
+<p id="status" class="muted" role="status"></p>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let files=[],selected=new Set(),loading=false;
+const key=f=>f.job+'/'+f.name;
+const url=f=>'/api/files/'+encodeURIComponent(f.job)+'/'+encodeURIComponent(f.name);
+const waveUrl=f=>'/api/waveform/'+encodeURIComponent(f.job)+'/'+encodeURIComponent(f.name)+'?v='+encodeURIComponent(f.modified);
+function size(n){return n>=1073741824?(n/1073741824).toFixed(2)+' GB':n>=1048576?(n/1048576).toFixed(1)+' MB':(n/1024).toFixed(1)+' KB'}
+function filtered(){const q=$('search').value.toLowerCase(),fmt=$('format').value;return files.filter(f=>(!fmt||f.name.endsWith('.'+fmt))&&f.name.toLowerCase().includes(q))}
+function grouped(){
+ const groups=new Map();
+ for(const f of filtered()){
+   const stem=f.name.replace(/\.(wav|m4a)$/i,''),id=f.job+'/'+stem;
+   if(!groups.has(id))groups.set(id,{stem,files:[]});
+   groups.get(id).files.push(f);
+ }
+ return [...groups.values()];
+}
+function summary(){
+ const visible=filtered(),eligible=visible.filter(f=>!f.busy),n=eligible.filter(f=>selected.has(key(f))).length;
+ $('select-all').checked=!!eligible.length&&n===eligible.length;$('select-all').indeterminate=n>0&&n<eligible.length;
+ $('select-all').disabled=!eligible.length||loading;$('delete-selected').disabled=!selected.size||loading;
+ $('count').textContent=visible.length+' of '+files.length+' files · '+size(files.reduce((n,f)=>n+f.size,0))+(selected.size?' · '+selected.size+' selected':'');
+}
+function button(label,fn,cls='secondary'){const b=document.createElement('button');b.type='button';b.className=cls;b.textContent=label;b.onclick=fn;return b}
+function render(){
+ const list=$('rows');AudioUI.dispose(list);list.replaceChildren();
+ for(const group of grouped()){
+   const fs=group.files,eligible=fs.filter(f=>!f.busy),row=document.createElement('div');row.className='library-row';
+   const check=document.createElement('input');check.type='checkbox';const n=eligible.filter(f=>selected.has(key(f))).length;
+   check.checked=!!eligible.length&&n===eligible.length;check.indeterminate=n>0&&n<eligible.length;check.disabled=!eligible.length||loading;
+   check.setAttribute('aria-label','Select '+group.stem+' ('+fs.map(f=>f.name.split('.').pop()).join(', ')+')');
+   check.onchange=()=>{for(const f of eligible){if(check.checked)selected.add(key(f));else selected.delete(key(f))}summary()};row.append(check);
+   const nameBlock=document.createElement('div'),name=document.createElement('div');name.className='library-name';name.textContent=group.stem;
+   const meta=document.createElement('div');meta.className='library-meta';meta.textContent=fs.map(f=>f.name.split('.').pop().toUpperCase()+' '+size(f.size)).join(' · ')+' · '+new Date(Math.max(...fs.map(f=>f.modified))*1000).toLocaleString()+(fs.some(f=>f.busy)?' · Batch in progress':'');
+   nameBlock.append(name,meta);row.append(nameBlock);
+   const chosen=fs.find(f=>f.name.endsWith('.wav'))||fs[0];
+   row.append(AudioUI.player({src:url(chosen),waveUrl:waveUrl(chosen),label:group.stem}));
+   const actions=document.createElement('div');actions.className='track-actions';
+   for(const ext of ['wav','m4a']){
+     const f=fs.find(f=>f.name.endsWith('.'+ext));
+     if(f)actions.append(AudioUI.download('.'+ext,url(f)+'?download=1','Download '+f.name));
+   }
+   const del=button('Delete',()=>remove(eligible),'danger');del.disabled=!eligible.length||loading;del.title='Delete '+eligible.map(f=>f.name).join(', ');actions.append(del);
+   row.append(actions);list.append(row);
+ }
+ if(!grouped().length){const empty=document.createElement('div');empty.className='empty';empty.textContent=files.length?'No matching files.':'No generated audio files found.';list.append(empty)}
+ summary();
+}
+async function refresh(){
+ try{const r=await fetch('/api/files',{cache:'no-store'});if(!r.ok)throw Error('Unable to list files.');files=await r.json();const keys=new Set(files.filter(f=>!f.busy).map(key));selected=new Set([...selected].filter(k=>keys.has(k)));render()}
+ catch(e){$('status').textContent=e.message}
+}
+async function remove(list){
+ if(!list.length||loading||!confirm('Permanently delete '+list.length+' audio file(s) from disk?\n'+list.slice(0,5).map(f=>f.name).join('\n')+(list.length>5?'\n…':'')))return;
+ loading=true;render();
+ try{
+   const r=await fetch('/api/files/delete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({files:list.map(f=>({job:f.job,name:f.name}))})});
+   const data=await r.json();if(!r.ok)throw Error(data.error||'Delete failed.');
+   selected.clear();$('status').textContent='Deleted '+data.deleted+' file(s).'+(data.skipped?' '+data.skipped+' skipped (busy, missing or could not delete).':'');
+ }catch(e){$('status').textContent=e.message}
+ finally{loading=false;await refresh()}
+}
+$('refresh').onclick=refresh;
+function filterChanged(){
+ const visible=new Set(filtered().map(key));
+ selected=new Set([...selected].filter(k=>visible.has(k)));
+ render();
+}
+$('search').oninput=filterChanged;$('format').onchange=filterChanged;
+$('select-all').onchange=()=>{for(const f of filtered().filter(f=>!f.busy)){if($('select-all').checked)selected.add(key(f));else selected.delete(key(f))}render()};
+$('delete-selected').onclick=()=>remove(filtered().filter(f=>!f.busy&&selected.has(key(f))));
+refresh();
+</script>
+</body></html>

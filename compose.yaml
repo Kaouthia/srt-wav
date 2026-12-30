@@ -1,0 +1,15 @@
+services:
+  srt-wav:
+    build: .
+    image: local/srt-wav:${SRT_WAV_VERSION:-dev}
+    gpus: all
+    ports:
+      - "127.0.0.1:7860:7860"
+    volumes:
+      - ./cache:/cache
+      - ./output:/output
+    environment:
+      APP_VERSION: "${SRT_WAV_VERSION:-dev}"
+      HF_HOME: /cache/huggingface
+      PYTHONUNBUFFERED: "1"
+    restart: "no"

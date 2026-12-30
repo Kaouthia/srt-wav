@@ -1,0 +1,9 @@
+cache
+output
+__pycache__
+*.zip
+.git
+.env
+.env.*
+docs
+examples

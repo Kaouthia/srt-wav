@@ -1,0 +1,11 @@
+1
+00:00:00,000 --> 00:00:05,000
+Welcome. This is an example of a timed voiceover.
+
+2
+00:00:05,000 --> 00:00:11,000
+Try changing the voice blend and speaking speed to hear the difference.
+
+3
+00:00:11,000 --> 00:00:17,000
+When you're happy with the result, download either the WAV or M4A file.
