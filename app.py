@@ -16,6 +16,7 @@ from functools import lru_cache
 from html import unescape
 import numpy as np
 from flask import Flask, request, jsonify, render_template, send_file, send_from_directory
+import pronunciations
 
 ROOT = Path(__file__).resolve().parent
 VERSION = os.environ.get("APP_VERSION", "dev")
@@ -35,6 +36,8 @@ preset_lock = threading.Lock()
 MAX_PRESETS = 500
 app = Flask(__name__, template_folder=str(ROOT))
 app.config["MAX_CONTENT_LENGTH"] = 32 * 1024 * 1024
+app.config["PRONUNCIATIONS_FILE"] = OUT / "pronunciations.json"
+app.register_blueprint(pronunciations.bp)
 lock = threading.Lock()
 jobs = {}
 pipelines = {}
@@ -174,7 +177,7 @@ def encode_m4a(wav, m4a):
                    check=True, stdout=subprocess.DEVNULL,
                    stderr=subprocess.PIPE, timeout=600)
 
-def worker(jid, items, settings, preview_text=None):
+def worker(jid, items, settings, preview_text, rules):
     global active
     job = jobs[jid]
     def update(**kw):
@@ -186,13 +189,14 @@ def worker(jid, items, settings, preview_text=None):
     def cancelled():
         return job["cancel"].is_set()
     try:
+        pronounce = pronunciations.make_pronouncer(rules)
         update(status="running", message="Loading Kokoro (first use may download model files)")
         pipe, voice = get_voice(settings)
         if cancelled():
             raise InterruptedError("Cancelled")
         def synth(text):
             chunks = []
-            for _, _, audio in pipe(text, voice=voice, speed=settings["speed"]):
+            for _, _, audio in pipe(pronounce(text), voice=voice, speed=settings["speed"]):
                 if cancelled():
                     raise InterruptedError("Cancelled")
                 if audio is not None:
@@ -284,7 +288,7 @@ def home():
 
 @app.get("/assets/<name>")
 def asset(name):
-    if name not in ("audio-ui.js", "audio-ui.css"):
+    if name not in ("audio-ui.js", "audio-ui.css", "pronunciations.js"):
         return jsonify(error="Not found."), 404
     return send_from_directory(ROOT, name)
 
@@ -328,17 +332,26 @@ def preview():
     data = request.get_json(silent=True)
     if not isinstance(data, dict):
         return jsonify(error="Invalid preview request."), 400
+    try:
+        settings = voice_settings(data)
+        if "pronunciation" in data:
+            rule = pronunciations.validate_rule(data["pronunciation"])
+            return start_job([], settings, preview_text=rule["written"], rules=[rule])
+    except ValueError as e:
+        return jsonify(error=str(e)), 400
     text = data.get("text")
     if not isinstance(text, str) or not text.strip() or len(text) > 1500:
         return jsonify(error="Enter between 1 and 1500 characters of preview text."), 400
-    try:
-        settings = voice_settings(data)
-    except ValueError as e:
-        return jsonify(error=str(e)), 400
     return start_job([], settings, preview_text=text.strip())
 
-def start_job(items, settings, preview_text=None):
+def start_job(items, settings, preview_text=None, rules=None):
     global active
+    # Hold a consistent snapshot for all cues in this batch.
+    if rules is None:
+        try:
+            rules = pronunciations.snapshot()
+        except (ValueError, OSError):
+            return jsonify(error="Could not read the pronunciation dictionary. Check pronunciations.json."), 500
     with lock:
         if active:
             return jsonify(error="A generation job is already running."), 409
@@ -352,7 +365,7 @@ def start_job(items, settings, preview_text=None):
                          files=files, current=None, eta=None, message="Starting", cancel=threading.Event(),
                          started=time.monotonic(), preview=preview_text is not None)
         active = jid
-    threading.Thread(target=worker, args=(jid,items,settings,preview_text), daemon=True).start()
+    threading.Thread(target=worker, args=(jid,items,settings,preview_text,rules), daemon=True).start()
     return jsonify(id=jid)
 
 @app.get("/jobs/<jid>")

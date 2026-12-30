@@ -5,12 +5,31 @@
 <title>SRT to WAV / M4A</title>
 <link rel="stylesheet" href="/assets/audio-ui.css">
 <script src="/assets/audio-ui.js"></script>
+<script defer src="/assets/pronunciations.js"></script>
 <style>
 :root{color-scheme:dark;font-family:system-ui,sans-serif;background:#11151a;color:#e6eaf0}
 *{box-sizing:border-box} body{margin:0;padding:34px 20px} main{max-width:1240px;margin:auto}
 h1{font-size:28px;margin:0 0 24px} h2{font-size:20px;margin:0 0 22px} h3{font-size:15px;margin:0 0 12px}
 .layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;align-items:start}
 .panel{background:#1b222b;border:1px solid #343e4b;border-radius:12px;padding:24px;min-width:0}
+.play-column{display:grid;gap:18px;min-width:0}
+.dictionary h2{margin-bottom:6px}
+.dictionary p{margin:0 0 16px}
+.dictionary fieldset{border:0;min-width:0;padding:0;margin:0}
+.rule-fields{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.rule-fields>div{min-width:0}
+.rule-options{gap:18px;margin:14px 0 18px}
+.rule-options label{display:flex;align-items:center;gap:7px;margin:0;font-size:13px;font-weight:400}
+.rule-options input{width:16px;height:16px;margin:0;accent-color:#b8d4f0}
+.rule-options a{color:#b8d4f0;font-size:13px;text-underline-offset:3px}
+#rule-list{max-height:260px;overflow:auto;margin:10px 0 18px}
+.rule-row{padding:10px 0;border-bottom:1px solid #343e4b}
+.rule-row .grow{min-width:100px;font-size:14px;overflow-wrap:anywhere}
+.rule-row small{display:block;font-size:12px}
+.rule-row button,.rule-transfer button,.rule-transfer a.button{font-size:12px;padding:8px 10px}
+#rule-status:not(:empty),#rule-preview-status:not(:empty){margin-top:12px;overflow-wrap:anywhere}
+#rule-preview-result{margin:12px 0}
+@media(max-width:520px){.rule-fields{grid-template-columns:1fr}.rule-options{gap:10px}}
 label{display:block;font-weight:600;font-size:14px;margin:0 0 8px} input,select,textarea{width:100%;display:block;padding:11px;background:#10161d;border:1px solid #485565;border-radius:7px;color:inherit;font:inherit;min-width:0}
 input[type=file]{padding:9px} textarea{resize:vertical;min-height:115px;line-height:1.5}
 .field{margin-bottom:20px} .mix{display:grid;grid-template-columns:minmax(100px,1fr) minmax(76px,.8fr) minmax(100px,1fr);gap:10px;align-items:start}
@@ -95,6 +114,7 @@ hr{border:0;border-top:1px solid #343e4b;margin:24px 0}
 </div>
 <div id="result" class="result" hidden><div id="batch-downloads" class="row"></div><div id="result-list"></div></div>
 </section>
+<div class="play-column">
 <section class="panel">
 <h2>Voice playground</h2>
 <form id="preview-form">
@@ -112,6 +132,40 @@ hr{border:0;border-top:1px solid #343e4b;margin:24px 0}
 <div class="row"><a id="export" class="button secondary" href="/presets/export">Export presets (.zip)</a><button id="import" class="secondary" disabled>Import ZIP / JSON</button><input id="import-file" type="file" accept=".zip,.json" multiple hidden></div>
 <p id="preset-status" class="muted" role="status"></p>
 </section>
+<section class="panel dictionary" aria-labelledby="dictionary-title">
+<h2 id="dictionary-title">Pronunciation dictionary</h2>
+<p class="muted">Use the same pronunciations for all voices in narration and previews.</p>
+<fieldset id="rule-controls" disabled>
+<form id="rule-form">
+<div class="rule-fields">
+<div><label for="rule-written">Written as</label><input id="rule-written" maxlength="120" required placeholder="e.g. CUDA" autocomplete="off"></div>
+<div><label for="rule-spoken" id="rule-spoken-label">Pronounce as</label><input id="rule-spoken" maxlength="240" required placeholder="e.g. Cooda" autocomplete="off"></div>
+</div>
+<div class="row rule-options">
+<label><input type="checkbox" id="rule-case">Match case</label>
+<label><input type="checkbox" id="rule-phonemes">Use Kokoro phonemes</label>
+<a href="https://github.com/hexgrad/misaki/blob/main/EN_PHONES.md" target="_blank" rel="noopener noreferrer">Phoneme list and examples</a>
+</div>
+<p id="rule-hint" class="muted" hidden>Enter the sounds without slashes, e.g. kˈudə for CUDA.</p>
+<div class="row"><button id="rule-save">Add rule</button>
+<button class="secondary" id="rule-preview" type="button">Preview pronunciation</button>
+<button class="secondary" id="rule-reset" type="button" hidden>Cancel edit</button></div>
+</form>
+</fieldset>
+<div class="row"><div id="rule-preview-status" class="muted grow" role="status"></div><button class="secondary" id="rule-cancel" type="button" hidden>Cancel</button></div>
+<div id="rule-preview-result" hidden></div>
+<div id="rule-status" class="muted" role="status"></div>
+<hr>
+<div class="row"><h3 class="grow" style="margin:0">Saved rules</h3><span class="muted" id="rule-count"></span></div>
+<div id="rule-list"></div>
+<div class="row rule-transfer">
+<a id="rule-json" class="button secondary" href="/pronunciations/export/json">Export JSON</a>
+<a id="rule-zip" class="button secondary" href="/pronunciations/export/zip">Export ZIP</a>
+<button id="rule-import" class="secondary" disabled>Import ZIP / JSON</button>
+<input id="rule-file" type="file" accept=".json,.zip" multiple hidden>
+</div>
+</section>
+</div>
 </div>
 </main>
 <script>
@@ -182,6 +236,10 @@ function fillVoices(p){
 }
 function buttons(){
  const disabled=!ready||!!running;
+ const rulesDisabled=disabled||$('rule-controls').hasAttribute('aria-busy');
+ $('rule-controls').disabled=rulesDisabled;
+ $('rule-import').disabled=rulesDisabled;
+ for(const button of $('rule-list').querySelectorAll('button'))button.disabled=rulesDisabled;
  for(const id of ['listen','use-main','save','import'])$(id).disabled=disabled;
  $('drop-zone').disabled=disabled;
  $('generate').disabled=disabled||!selectedFiles.length;
@@ -193,6 +251,7 @@ function buttons(){
 function busy(kind){
  running=kind;
  $('cancel').disabled=kind!=='main';$('preview-cancel').disabled=kind!=='play';
+ $('rule-cancel').hidden=kind!=='rule';$('rule-cancel').disabled=kind!=='rule';
  $('srt').disabled=!!kind;$('sample').disabled=!!kind;
  for(const p of sections){
    for(const k of ['preset','blend','speed','speed-number'])$(p+'-'+k).disabled=!!kind;
@@ -219,7 +278,8 @@ async function refreshPresets(selectId){
 }
 function duration(s){if(s==null)return '—';s=Math.max(0,Math.round(s));return Math.floor(s/60)+'m '+s%60+'s'}
 let job=null;
-function statusId(kind){return kind==='main'?'status':'preview-status'}
+function statusId(kind){return kind==='main'?'status':kind==='rule'?'rule-preview-status':'preview-status'}
+function previewResult(kind){return $(kind==='rule'?'rule-preview-result':'preview-result')}
 function resetBatch(detail){
  $('result').hidden=true;
  AudioUI.dispose($('result-list'));
@@ -236,7 +296,13 @@ async function start(kind,url,options){
  busy(kind);job=null;
  $(statusId(kind)).textContent='Submitting…';
  if(kind==='main')resetBatch('Submitting…');
- else{AudioUI.dispose($('preview-result'));$('preview-result').replaceChildren();$('preview-result').hidden=true}
+ else{
+   for(const section of ['play','rule']){
+     const result=previewResult(section);
+     AudioUI.dispose(result);result.replaceChildren();result.hidden=true;
+     if(section!==kind)$(statusId(section)).textContent=section==='play'?'Ready':'';
+   }
+ }
  try{
    const j=await api(url,options);job=j.id;
    if(kind==='main'){
@@ -269,7 +335,8 @@ async function poll(kind,id){
      busy(null);job=null;
      if(kind==='main')showResults(id,s.files);
      else if(s.status==='done'){
-       $('preview-result').hidden=false;$('preview-result').replaceChildren(AudioUI.player({src:'/jobs/'+id+'/wav',data:s.waveform,label:'Voice preview',autoPlay:true}));
+       const result=previewResult(kind);result.hidden=false;
+       result.replaceChildren(AudioUI.player({src:'/jobs/'+id+'/wav',data:s.waveform,label:kind==='rule'?'Pronunciation preview':'Voice preview',autoPlay:true}));
      }
      return;
    }
@@ -373,7 +440,7 @@ drop.addEventListener('drop',e=>addFiles(e.dataTransfer.files));
 window.addEventListener('dragover',e=>e.preventDefault());window.addEventListener('drop',e=>e.preventDefault());
 async function cancel(){
  if(!job)return;
- const kind=running;$(kind==='main'?'cancel':'preview-cancel').disabled=true;
+ const kind=running;$(kind==='main'?'cancel':kind==='rule'?'rule-cancel':'preview-cancel').disabled=true;
  try{await api('/jobs/'+job+'/cancel',{method:'POST'});$(statusId(kind)).textContent='Cancelling after current inference chunk…'}
  catch(e){$(statusId(kind)).textContent=e.message}
 }
@@ -388,6 +455,7 @@ $('form').onsubmit=e=>{
 };
 $('preview-form').onsubmit=e=>{e.preventDefault();start('play','/preview',jsonOptions('POST',{...get('play'),text:$('sample').value}))};
 $('cancel').onclick=cancel;$('preview-cancel').onclick=cancel;
+$('rule-cancel').onclick=cancel;
 $('use-main').onclick=()=>{
  const settings=get('play'),preset=presets.find(p=>p.id===$('play-preset').value);
  apply('main',settings);

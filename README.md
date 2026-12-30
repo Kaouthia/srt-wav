@@ -16,6 +16,7 @@ SRT to WAV / M4A is a lightweight browser-based interface for running Kokoro in 
 - Drag and drop multiple subtitle files and process them as a batch.
 - Choose from all 28 English voices (British and American) and blend any two.
 - Preview voices with custom text and control speaking speed.
+- Set custom pronunciations for words and phrases across all voices.
 - Save named voice presets; export a ZIP with one JSON file per preset and import them later.
 - Generate both uncompressed WAV and AAC M4A from a single synthesis pass.
 - Follow individual file progress, overall progress and estimated remaining time.
@@ -76,6 +77,16 @@ Click **Use in narration** to copy the settings into the main form. To save a vo
 
 When blending American and British voices, Voice 1 determines the pronunciation pipeline, except when the blend is set to 100% Voice 2.
 
+### Customise pronunciations
+
+The **Pronunciation dictionary** below the Voice playground starts with an editable rule that reads `CUDA` as `Cooda`. Select **Edit** beside it and choose **Preview pronunciation** to hear it with the current playground voice.
+
+To add a rule, enter the word or phrase under **Written as** and how it should sound under **Pronounce as**. Preview it, then select **Add rule**. Choose **Match case** to restrict the rule to that capitalisation. For precise control, select **Use Kokoro phonemes** and enter the sounds without slashes.
+
+Rules apply to whole words in previews and narration. Longer phrases take priority. Your original SRT files stay unchanged.
+
+**Export JSON** saves the whole dictionary in one file. **Export ZIP** saves a separate JSON file for each rule. **Import ZIP / JSON** accepts either format and skips duplicates, keeping your existing pronunciations.
+
 ## Subtitle timing and audio formats
 
 Each SRT file can cover up to **six hours**. The latest cue must end at or before `06:00:00,000`, including any silence before the first cue.
@@ -103,15 +114,16 @@ WAV and M4A files belonging to the same generation are grouped together. Click a
 
 ### Where files are stored
 
-The project creates these folders automatically:
+The project stores the following data beside `compose.yaml`.
 
-| Folder | Contents |
+| Path | Contents |
 | --- | --- |
 | `cache/` | Downloaded Kokoro model and voice files |
 | `output/` | Generated WAV and M4A files in per-job directories |
 | `output/presets/` | Your saved voice presets |
+| `output/pronunciations.json` | Your pronunciation dictionary, saved on first change |
 
-These are local folders beside the Compose file. Stopping, removing or rebuilding the container does not delete them. There is no automatic audio expiry. Batch ZIP archives are built on demand and are not permanently stored. Voice playground previews are held in memory until the next preview or a restart.
+Stopping, removing or rebuilding the container keeps this data. There is no automatic audio expiry. Batch ZIP archives are built on demand and are not permanently stored. Voice previews are held in memory until the next preview or a restart.
 
 ## Update
 

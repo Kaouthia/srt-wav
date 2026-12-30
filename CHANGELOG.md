@@ -2,6 +2,14 @@
 
 This file tracks changes to narration, voice settings, and output management in SRT to WAV / M4A.
 
+## v0.4.2 - 2026-12-30 - Add a shared pronunciation dictionary with ZIP and JSON support
+
+### Added
+
+- Set pronunciations for words and phrases across all voices, previews and narration. The dictionary includes an editable rule for CUDA.
+- Preview pronunciations before saving them. Rules can match case or use Kokoro phonemes, with a link to the English phoneme list and examples.
+- Import and export the dictionary as JSON or a ZIP of individual rules. Imports keep existing rules when duplicates are found.
+
 ## v0.4.1 - 2026-12-30 - Improve narration, output management and setup
 
 ### Added
